@@ -118,7 +118,10 @@ pub struct RenderState {
     /// Wgpu adapter used for rendering.
     pub adapter: wgpu::Adapter,
 
-    /// All the available adapters.
+    /// The adapters kept open: only [`Self::adapter`].
+    ///
+    /// The others are dropped once one is selected. On Windows an open adapter keeps its driver
+    /// loaded, which stops the discrete GPU of a hybrid laptop from powering down.
     ///
     /// This is not available on web.
     /// On web, we always select WebGPU is available, then fall back to WebGL if not.
@@ -308,6 +311,13 @@ impl RenderState {
                 device,
                 queue,
             }) => (instance, adapter, device, queue),
+        };
+
+        // Let go of the GPUs that weren't selected (see `Self::available_adapters`).
+        #[cfg(not(target_arch = "wasm32"))]
+        let available_adapters = {
+            drop(available_adapters);
+            vec![adapter.clone()]
         };
 
         log_adapter_info(&adapter.get_info());
